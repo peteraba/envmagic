@@ -2240,7 +2240,7 @@ func TestShellWrapper(t *testing.T) {
 					}
 					wantCode := 2
 					wantOut := ""
-					wantErr := "envmagic: load accepts only -n/--namespace and a NAME (got " + flag + ")\n"
+					wantErr := "envmagic: load accepts only -n/--namespace, --optional, and NAMEs (got " + flag + ")\n"
 					if args == "--n x load" || args == "-namespace x load" {
 						wantCode = 0
 						wantOut = "export MARKER=\"echo MARKER\"\n"
@@ -2268,7 +2268,7 @@ func TestShellWrapper(t *testing.T) {
 					cmd.Stderr = &stderr
 					out, err := cmd.Output()
 					var exit *exec.ExitError
-					if !errors.As(err, &exit) || exit.ExitCode() != 2 || len(out) != 0 || stderr.String() != "envmagic: load accepts only -n/--namespace and a NAME (got "+flag+")\n" {
+					if !errors.As(err, &exit) || exit.ExitCode() != 2 || len(out) != 0 || stderr.String() != "envmagic: load accepts only -n/--namespace, --optional, and NAMEs (got "+flag+")\n" {
 						t.Errorf("err=%v stdout=%q stderr=%q", err, out, stderr.String())
 					}
 				})
@@ -2282,7 +2282,7 @@ func TestShellWrapper(t *testing.T) {
 					out, err := cmd.Output()
 					var exit *exec.ExitError
 					flag := strings.Fields(args)[0]
-					if !errors.As(err, &exit) || exit.ExitCode() != 2 || len(out) != 0 || stderr.String() != "envmagic: load accepts only -n/--namespace and a NAME (got "+flag+")\n" {
+					if !errors.As(err, &exit) || exit.ExitCode() != 2 || len(out) != 0 || stderr.String() != "envmagic: load accepts only -n/--namespace, --optional, and NAMEs (got "+flag+")\n" {
 						t.Errorf("err=%v stdout=%q stderr=%q", err, out, stderr.String())
 					}
 				})
@@ -2306,11 +2306,19 @@ func TestShellWrapper(t *testing.T) {
 				{`envmagic load MISSING; echo "rc=` + status + `"`, "rc=1\n", "envmagic: MISSING not found in namespace \"default\"\n"},
 				{`envmagic get MISSING; echo "rc=` + status + `"`, "rc=1\n", "envmagic: MISSING not found in namespace \"default\"\n"},
 				{`ENVMAGIC_NONINTERACTIVE=yes envmagic list; echo "rc=` + status + `"`, "rc=1\n", "envmagic: could not parse \"yes\" as bool value from environment variable \"ENVMAGIC_NONINTERACTIVE\" for flag yes: parse error\n"},
-				{`envmagic load -x; echo "rc=` + status + `"`, "rc=2\n", "envmagic: load accepts only -n/--namespace and a NAME (got -x)\n"},
+				{`envmagic load -x; echo "rc=` + status + `"`, "rc=2\n", "envmagic: load accepts only -n/--namespace, --optional, and NAMEs (got -x)\n"},
 				{evalFailure, "rc=1\n", evalError},
 				{earlyEvalFailure, "rc=1\n", evalError},
 				{plainEvalFailure, "rc=1\n", evalError},
-				{`envmagic load A B; echo "rc=` + status + `"`, "rc=2\n", "usage: envmagic load [-n NS] [NAME]\n"},
+				{`envmagic load A B; echo "rc=` + status + `"`, "rc=1\n", "envmagic: A, B not found in namespace \"default\"\n"},
+				{`envmagic -n staging load NAME OTHER; printf '%s/%s' "$NAME" "$OTHER"`, "staging value/second value", ""},
+				{`envmagic -n staging load --optional OTHER NAME; printf '%s/%s' "$NAME" "$OTHER"`, "staging value/second value", ""},
+				{`envmagic -n staging load --optional NAME; printf '%s/%s' "$NAME" "$OTHER"`, "staging value/", ""},
+				{`envmagic -n staging load --optional=NAME --optional GONE; printf '%s/%s' "$NAME" "$OTHER"`, "staging value/", ""},
+				{`envmagic -n staging load --optional GONE; echo "rc=` + status + `"; printf '%s/%s' "$NAME" "$OTHER"`, "rc=0\n/", ""},
+				{`envmagic -n staging load NAME GONE; echo "rc=` + status + `"; printf '%s/%s' "$NAME" "$OTHER"`, "rc=1\n/", "envmagic: GONE not found in namespace \"staging\"\n"},
+				{`envmagic -n multiline load NAME OTHER; printf %s "$NAME" "$OTHER"` + checkExport, multiline + "second value", ""},
+				{`envmagic load NAME --optional; echo "rc=` + status + `"`, "rc=1\n", "Incorrect Usage: flag needs an argument: --optional\n"},
 				{`envmagic -n empty load`, "", ""},
 				{`envmagic -n empty load; echo "rc=` + status + `"`, "rc=0\n", ""},
 				{`envmagic`, string(help), ""},
@@ -2652,7 +2660,6 @@ func TestInputValidation(t *testing.T) {
 	for _, args := range [][]string{
 		{"get"},
 		{"get", "name", "extra"},
-		{"load", "A", "B"},
 		{"set"},
 		{"set", "name", "value", "extra"},
 		{"set", "TOKEN", "-", "extra"},

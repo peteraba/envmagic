@@ -175,7 +175,7 @@ func main() {
 				out, err := cmd.Output()
 				var exitErr *exec.ExitError
 				arg := strings.Trim(strings.TrimPrefix(args, "load "), "'")
-				wantErr := "envmagic: load accepts only -n/--namespace and a NAME (got " + arg + ")\n"
+				wantErr := "envmagic: load accepts only -n/--namespace, --optional, and NAMEs (got " + arg + ")\n"
 				if !errors.As(err, &exitErr) || exitErr.ExitCode() != 2 || len(out) != 0 || strings.ReplaceAll(stderr.String(), "\r\n", "\n") != wantErr {
 					t.Errorf("%s: err=%v stdout=%q stderr=%q", args, err, out, stderr.String())
 				}
@@ -282,7 +282,7 @@ func TestShellWrapperPwsh(t *testing.T) {
 			}
 			wantCode := 2
 			wantOut := ""
-			wantErr := "envmagic: load accepts only -n/--namespace and a NAME (got " + flag + ")\n"
+			wantErr := "envmagic: load accepts only -n/--namespace, --optional, and NAMEs (got " + flag + ")\n"
 			if args == "--n x load" || args == "-namespace x load" {
 				wantCode = 0
 				wantOut = "export PWNED=\"Set-Item Env:PWNED 1\"\n"
@@ -309,7 +309,7 @@ func TestShellWrapperPwsh(t *testing.T) {
 			cmd.Stderr = &stderr
 			out, err := cmd.Output()
 			var exit *exec.ExitError
-			if !errors.As(err, &exit) || exit.ExitCode() != 2 || len(out) != 0 || strings.ReplaceAll(stderr.String(), "\r\n", "\n") != "envmagic: load accepts only -n/--namespace and a NAME (got "+flag+")\n" {
+			if !errors.As(err, &exit) || exit.ExitCode() != 2 || len(out) != 0 || strings.ReplaceAll(stderr.String(), "\r\n", "\n") != "envmagic: load accepts only -n/--namespace, --optional, and NAMEs (got "+flag+")\n" {
 				t.Errorf("err=%v stdout=%q stderr=%q", err, out, stderr.String())
 			}
 		})
@@ -322,7 +322,7 @@ func TestShellWrapperPwsh(t *testing.T) {
 			out, err := cmd.Output()
 			var exit *exec.ExitError
 			flag := strings.Fields(args)[0]
-			if !errors.As(err, &exit) || exit.ExitCode() != 2 || len(out) != 0 || strings.ReplaceAll(stderr.String(), "\r\n", "\n") != "envmagic: load accepts only -n/--namespace and a NAME (got "+flag+")\n" {
+			if !errors.As(err, &exit) || exit.ExitCode() != 2 || len(out) != 0 || strings.ReplaceAll(stderr.String(), "\r\n", "\n") != "envmagic: load accepts only -n/--namespace, --optional, and NAMEs (got "+flag+")\n" {
 				t.Errorf("err=%v stdout=%q stderr=%q", err, out, stderr.String())
 			}
 		})
@@ -364,7 +364,10 @@ func TestShellWrapperPwsh(t *testing.T) {
 		{`envmagic --debug get NAME`, value + "\n", ""},
 		{`envmagic get MISSING; [Console]::Out.Write($LASTEXITCODE)`, "1", "envmagic: MISSING not found in namespace \"default\"\n"},
 		{`$env:NAME = 'before'; envmagic load MISSING; [Console]::Out.Write("$LASTEXITCODE/$env:NAME")`, "1/before", "envmagic: MISSING not found in namespace \"default\"\n"},
-		{`envmagic load A B; [Console]::Out.Write($LASTEXITCODE)`, "2", "usage: envmagic load [-n NS] [NAME]\n"},
+		{`envmagic load A B; [Console]::Out.Write($LASTEXITCODE)`, "1", "envmagic: A, B not found in namespace \"default\"\n"},
+		{`envmagic -n staging load NAME --optional OTHER --optional GONE; [Console]::Out.Write($env:NAME + '/' + $env:OTHER)`, "staging value/second value", ""},
+		{`Remove-Item Env:OTHER -ErrorAction SilentlyContinue; envmagic -n staging load --optional=NAME; [Console]::Out.Write($env:NAME + '/' + $env:OTHER)`, "staging value/", ""},
+		{`$env:NAME = 'before'; envmagic -n staging load NAME GONE; [Console]::Out.Write("$LASTEXITCODE/$env:NAME")`, "1/before", "envmagic: GONE not found in namespace \"staging\"\n"},
 		{`envmagic --help`, string(help), ""},
 		{`envmagic load --help`, string(loadHelp), ""},
 		{`envmagic --debug load --help`, string(loadHelp), ""},
@@ -399,9 +402,9 @@ func TestShellWrapperPwsh(t *testing.T) {
 		{`envmagic -n X load '--%' '--format posix'`, "0", ""},
 		{`envmagic -n X load @('--format','posix')`, "0", ""},
 		{`$f = '--format','posix'; envmagic -n X load $f`, "0", ""},
-		{`envmagic -n X load (,@('--format','posix'))`, "2", "envmagic: load accepts only -n/--namespace and a NAME (got --format posix)\n"},
-		{`envmagic -n X @('load',@('--format','posix'))`, "2", "envmagic: load accepts only -n/--namespace and a NAME (got --format posix)\n"},
-		{`$f = [System.Collections.Generic.List[object]]::new(); $f.Add(@('--format','posix')); envmagic -n X load $f`, "2", "envmagic: load accepts only -n/--namespace and a NAME (got --format posix)\n"},
+		{`envmagic -n X load (,@('--format','posix'))`, "2", "envmagic: load accepts only -n/--namespace, --optional, and NAMEs (got --format posix)\n"},
+		{`envmagic -n X @('load',@('--format','posix'))`, "2", "envmagic: load accepts only -n/--namespace, --optional, and NAMEs (got --format posix)\n"},
+		{`$f = [System.Collections.Generic.List[object]]::new(); $f.Add(@('--format','posix')); envmagic -n X load $f`, "2", "envmagic: load accepts only -n/--namespace, --optional, and NAMEs (got --format posix)\n"},
 	} {
 		t.Run("format "+tc.command, func(t *testing.T) {
 			cmd := exec.Command(path, "-NoProfile", "-NonInteractive", "-Command", init+`Remove-Item Env:X, Env:PWNED -ErrorAction SilentlyContinue; `+tc.command+"\n"+`if ((Test-Path Env:X) -or (Test-Path Env:PWNED)) { throw 'explicit format evaluated' }; [Console]::Out.Write($LASTEXITCODE)`)

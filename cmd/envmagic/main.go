@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -116,10 +117,17 @@ func newApp() *cli.Command {
 			},
 			{
 				Name:            "load",
-				Usage:           "print export statements for one or all values",
-				ArgsUsage:       "[NAME]",
+				Usage:           "print export statements for the given names, or for all values",
+				ArgsUsage:       "[NAME...]",
 				HideHelpCommand: true,
-				Action:          cmdDefault,
+				Flags: []cli.Flag{
+					&cli.StringSliceFlag{
+						Name:  "optional",
+						Usage: "also load `NAME` if it is stored; repeat for more names",
+					},
+				},
+				DisableSliceFlagSeparator: true,
+				Action:                    cmdDefault,
 			},
 			{
 				Name:    "list",
@@ -231,8 +239,8 @@ func cmdDefault(_ context.Context, cmd *cli.Command) error {
 			return cli.Exit(fmt.Sprintf("usage: envmagic %s [-n NS] NAME", cmd.Name), 2)
 		}
 	case "load":
-		if cmd.NArg() > 1 {
-			return cli.Exit("usage: envmagic load [-n NS] [NAME]", 2)
+		if optional := cmd.StringSlice("optional"); cmd.NArg() > 1 || len(optional) > 0 {
+			return runLoadSelected(cmd, optional)
 		}
 	case "set":
 		if err := checkSetArgs(cmd.NArg(), stdinIsTerminal()); err != nil {
@@ -245,16 +253,16 @@ func cmdDefault(_ context.Context, cmd *cli.Command) error {
 
 	if cmd.NArg() == 0 {
 		if cmd.Name == "load" {
-			return runSourceAll(ns, debug, cmd.String("format"))
+			return runSourceAll(ns, debug, cmd.String("format"), nil, nil)
 		}
 		return cli.ShowRootCommandHelp(cmd)
 	}
 
-	rawName := cmd.Args().First()
-	name := strings.ToUpper(rawName)
-	if !internal.ValidName(name) {
-		return cli.Exit(fmt.Sprintf("envmagic: invalid env var name %q (must match [A-Z_][A-Z0-9_]*)", rawName), 2)
+	names, err := parseNames(cmd.Args().Slice()[:1])
+	if err != nil {
+		return err
 	}
+	name := names[0]
 
 	switch cmd.NArg() {
 	case 1:
@@ -267,6 +275,21 @@ func cmdDefault(_ context.Context, cmd *cli.Command) error {
 	default:
 		return cli.Exit("envmagic: too many positional arguments; expected NAME [VALUE]", 2)
 	}
+}
+
+// parseNames upper-cases and validates names, dropping duplicates.
+func parseNames(rawNames []string) ([]string, error) {
+	var names []string
+	for _, rawName := range rawNames {
+		name := strings.ToUpper(rawName)
+		if !internal.ValidName(name) {
+			return nil, cli.Exit(fmt.Sprintf("envmagic: invalid env var name %q (must match [A-Z_][A-Z0-9_]*)", rawName), 2)
+		}
+		if !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return names, nil
 }
 
 func checkSetArgs(argCount int, stdinTerminal bool) error {
@@ -404,12 +427,27 @@ func runGet(cmd *cli.Command, namespace, name string) error {
 			fmt.Fprintln(os.Stderr, line)
 		}
 	}
-	fmt.Println(line)
+	if _, err := fmt.Println(line); err != nil {
+		return errorf("write stdout: %v", err)
+	}
 
 	return nil
 }
 
-func runSourceAll(namespace string, debug bool, format string) error {
+func runLoadSelected(cmd *cli.Command, rawOptional []string) error {
+	required, err := parseNames(cmd.Args().Slice())
+	if err != nil {
+		return err
+	}
+	optional, err := parseNames(rawOptional)
+	if err != nil {
+		return err
+	}
+	return runSourceAll(cmd.String("namespace"), cmd.Bool("debug"), cmd.String("format"), required, optional)
+}
+
+// runSourceAll prints assignments for the selected names, or for the whole namespace if none are selected.
+func runSourceAll(namespace string, debug bool, format string, required, optional []string) error {
 	s, key, _, err := openActiveStore(true)
 	if err != nil {
 		return err
@@ -419,6 +457,12 @@ func runSourceAll(namespace string, debug bool, format string) error {
 	entries, err := s.GetAll(namespace)
 	if err != nil {
 		return errorf("read: %v", err)
+	}
+	if len(required)+len(optional) > 0 {
+		entries, err = selectEntries(entries, namespace, required, optional)
+		if err != nil {
+			return err
+		}
 	}
 
 	var output strings.Builder
@@ -436,12 +480,34 @@ func runSourceAll(namespace string, debug bool, format string) error {
 		}
 		fmt.Fprint(&output, loadAssignment(e.Name, string(plain), format), ending)
 	}
-	fmt.Print(output.String())
+	if _, err := fmt.Print(output.String()); err != nil {
+		return errorf("write stdout: %v", err)
+	}
 	if debug {
 		fmt.Fprint(os.Stderr, output.String())
 	}
 
 	return nil
+}
+
+func selectEntries(entries []internal.Entry, namespace string, required, optional []string) ([]internal.Entry, error) {
+	var selected []internal.Entry
+	var missing []string
+	for i, name := range slices.Concat(required, optional) {
+		if i >= len(required) && slices.Contains(required, name) {
+			continue
+		}
+		at := slices.IndexFunc(entries, func(e internal.Entry) bool { return e.Name == name })
+		if at >= 0 {
+			selected = append(selected, entries[at])
+		} else if i < len(required) {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) > 0 {
+		return nil, errorf("%s not found in namespace %q", strings.Join(missing, ", "), namespace)
+	}
+	return selected, nil
 }
 
 func loadAssignment(name, value, format string) string {

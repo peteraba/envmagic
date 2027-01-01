@@ -126,7 +126,7 @@ sequenceDiagram
     participant CLI as envmagic binary
     participant Disk as Store + user key
     participant App as Later child program
-    Shell->>CLI: load [NAME] in selected namespace
+    Shell->>CLI: load [NAME...] in selected namespace
     CLI->>Disk: Read encrypted entries and key
     Disk-->>CLI: Ciphertext + key
     CLI->>CLI: Decrypt, validate, format all assignments
@@ -141,12 +141,13 @@ sequenceDiagram
 ```
 
 Already-running programs and unrelated terminals do not receive the changes.
-`load NAME` loads one variable; `load` loads the whole namespace. The CLI decrypts
+`load NAME` loads one variable; `load` loads the whole namespace; `load` with
+several names loads [only those](#load-only-selected-names). The CLI decrypts
 and validates the full requested batch before emitting it. Applying assignments
 can still fail in the shell (for example, a readonly variable); this is not a
 rollback transaction across the environment.
 
-The wrappers accept only `-n`/`--namespace` and an optional valid name for `load`.
+The wrappers accept only `-n`/`--namespace`, `--optional`, and valid names for `load`.
 Help, version, and explicit `--format` requests pass through without applying
 assignments. Namespace names literally matching those flags (such as `--help`
 or `--format`) also trigger pass-through; prefer ordinary namespace names.
@@ -170,6 +171,28 @@ All load formats reject NUL bytes.
 
 `command envmagic --debug load` prints assignments to stdout **and stderr**.
 This reveals values; keep it out of CI logs and bug reports.
+
+### Load only selected names
+
+When a namespace also holds credentials for other processes, name the variables
+you need instead of loading everything and unsetting the rest:
+
+```sh
+# Both names are required.
+envmagic load DATABASE_URL API_KEY
+# SENTRY_DSN is loaded if it is stored and skipped silently if it is not.
+envmagic load DATABASE_URL API_KEY --optional SENTRY_DSN
+```
+
+Repeat `--optional` for each optional name. A missing required name stops the
+load: nothing is emitted, every missing name is reported, and the exit status is
+nonzero. A stored value that cannot be decrypted or loaded also stops it, even if
+its name is optional. A name given as both required and optional is required.
+Skipped optional names keep any value they already have in the environment.
+
+If only optional names are given and none is stored, the command succeeds and
+loads nothing. `load` with no names at all still loads the **whole namespace**, so
+write the names out in scripts rather than expanding a list that could be empty.
 
 ## Import and export
 
@@ -222,7 +245,7 @@ for full syntax.
 | --- | --- |
 | `set NAME [VALUE]` | Encrypt and upsert; omitted value reads piped stdin |
 | `get NAME` | Print one decrypted value and a newline |
-| `load [NAME]` | Emit assignments; integration applies them |
+| `load [NAME...] [--optional NAME]` | Emit assignments; integration applies them |
 | `list` / `ls` | List names, not values; no key required |
 | `rm NAME` | Delete an entry; no key required; does not unset the shell variable |
 | `import [FILE]` | Read dotenv from file or stdin; optional `-i` or `--empty` |
