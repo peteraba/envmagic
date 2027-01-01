@@ -130,7 +130,7 @@ the main file alone as a complete backup.
 ## Reads and the environment boundary
 
 `get` decrypts one value and prints it. `load` decrypts and validates the requested
-values, then emits shell assignments. Full-namespace output is built before
+values, then emits shell assignments. Output for several names is built before
 anything is printed, so a decryption or validation failure does not emit a
 partial batch. Values containing NUL cannot be stored or loaded by the CLI;
 PowerShell load output also rejects invalid UTF-8.

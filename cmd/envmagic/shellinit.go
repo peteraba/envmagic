@@ -29,7 +29,7 @@ func cmdShellInit(_ context.Context, cmd *cli.Command) error {
 
 // shellInitPosix / shellInitFish eval only load; confirm only load without a name.
 // Namespace values are skipped; help/version/format flags always bypass eval.
-// All three wrappers reject load flags other than -n/--namespace before calling the program.
+// All three wrappers reject load flags other than -n/--namespace and --optional before calling the program.
 
 const shellInitPosix = `# envmagic shell integration - load with: eval "$(envmagic shell-init zsh)"
 envmagic() {
@@ -47,6 +47,7 @@ envmagic() {
         fi
         case "$_envmagic_arg" in
             -n|--namespace) _envmagic_skip=1 ;;
+            --optional=*) _envmagic_positional=$((_envmagic_positional + 1)) ;;
             -*) ;;
             *)
                 if [ "$_envmagic_positional" -eq 0 ]; then
@@ -68,9 +69,9 @@ envmagic() {
         fi
         case "$_envmagic_arg" in
             -n|--namespace) _envmagic_skip=1 ;;
-            -n=*|--namespace=*) ;;
+            -n=*|--namespace=*|--optional|--optional=*) ;;
             ''|[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_]*|*[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_]*)
-                printf 'envmagic: load accepts only -n/--namespace and a NAME (got %s)\n' "$_envmagic_arg" >&2
+                printf 'envmagic: load accepts only -n/--namespace, --optional, and NAMEs (got %s)\n' "$_envmagic_arg" >&2
                 return 2
                 ;;
         esac
@@ -108,6 +109,8 @@ function envmagic
         switch "$_envmagic_arg"
             case -n --namespace
                 set _envmagic_skip 1
+            case '--optional=*'
+                set _envmagic_positional (math $_envmagic_positional + 1)
             case '-*'
             case '*'
                 if test $_envmagic_positional -eq 0
@@ -129,10 +132,10 @@ function envmagic
         switch "$_envmagic_arg"
             case -n --namespace
                 set _envmagic_skip 1
-            case '-n=*' '--namespace=*'
+            case '-n=*' '--namespace=*' --optional '--optional=*'
             case '*'
                 if not string match -rq '^[A-Za-z_][A-Za-z0-9_]*\z' -- "$_envmagic_arg"
-                    printf 'envmagic: load accepts only -n/--namespace and a NAME (got %s)\n' "$_envmagic_arg" >&2
+                    printf 'envmagic: load accepts only -n/--namespace, --optional, and NAMEs (got %s)\n' "$_envmagic_arg" >&2
                     return 2
                 end
         end
@@ -170,6 +173,8 @@ function envmagic {
         }
         if ($arg -cin '-n', '--namespace') {
             $skip = $true
+        } elseif ($arg -clike '--optional=*') {
+            $positional++
         } elseif ($arg -notlike '-*') {
             if ($positional -eq 0) { $command = $arg }
             $positional++
@@ -187,10 +192,10 @@ function envmagic {
         }
         if ($arg -cin '-n', '--namespace') {
             $skip = $true
-        } elseif ($arg -clike '-n=*' -or $arg -clike '--namespace=*') {
+        } elseif ($arg -clike '-n=*' -or $arg -clike '--namespace=*' -or $arg -ceq '--optional' -or $arg -clike '--optional=*') {
             continue
         } elseif ($arg -cnotmatch '^[A-Za-z_][A-Za-z0-9_]*\z') {
-            [Console]::Error.WriteLine("envmagic: load accepts only -n/--namespace and a NAME (got $arg)")
+            [Console]::Error.WriteLine("envmagic: load accepts only -n/--namespace, --optional, and NAMEs (got $arg)")
             $global:LASTEXITCODE = 2
             return
         }

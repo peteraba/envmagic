@@ -119,6 +119,14 @@ Load and execute in the same shell step, checking success:
 assignments=$(command envmagic load) && eval "$assignments" && go test ./...
 ```
 
+Name the variables when the job needs only some of them, so unrelated
+credentials never reach its commands. A missing required name stops the chain:
+
+```sh
+assignments=$(command envmagic -n ci load DATABASE_URL API_KEY --optional SENTRY_DSN) &&
+  eval "$assignments" && go test ./...
+```
+
 A later job step or unrelated shell does not inherit those assignments. The key
 and loaded values are accessible to code running as the runner's user; do not run
 untrusted jobs with production secrets.
