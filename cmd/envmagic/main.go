@@ -166,6 +166,21 @@ func newApp() *cli.Command {
 				Action: cmdImport,
 			},
 			{
+				Name:            "reuse-manifest",
+				Usage:           "print a fingerprint manifest of the given high-entropy API keys",
+				ArgsUsage:       "NAME...",
+				HideHelpCommand: true,
+				Action:          cmdReuseManifest,
+			},
+			{
+				Name:            "reuse-check",
+				Usage:           "print the given names whose values match a fingerprint manifest",
+				ArgsUsage:       "MANIFEST NAME...",
+				Description:     "Exit status: 0 no match, 3 match, 1 incomplete check or invalid flag, 2 invalid arguments.",
+				HideHelpCommand: true,
+				Action:          cmdReuseCheck,
+			},
+			{
 				Name:      "shell-init",
 				Usage:     "print shell integration for bash, zsh, fish, or pwsh",
 				ArgsUsage: "<bash|zsh|fish|pwsh>",

@@ -64,8 +64,11 @@ func TestExportDevFD(t *testing.T) {
 
 func TestOutputDevFull(t *testing.T) {
 	run := setup(t)
-	if r := run("set", "TOKEN", "secret"); r.code() != 0 {
+	if r := run("set", "TOKEN", reuseProdKey); r.code() != 0 {
 		t.Fatal(r.err)
+	}
+	if err := os.WriteFile("manifest.json", []byte(run("reuse-manifest", "TOKEN").stdout), 0o600); err != nil {
+		t.Fatal(err)
 	}
 	full, err := os.OpenFile("/dev/full", os.O_WRONLY, 0)
 	if err != nil {
@@ -76,10 +79,12 @@ func TestOutputDevFull(t *testing.T) {
 	os.Stdout = full
 	defer func() { os.Stdout = original }()
 	for args, code := range map[string]int{
-		"get TOKEN":                  1,
-		"load":                       1,
-		"load TOKEN":                 1,
-		"load TOKEN --optional GONE": 1,
+		"get TOKEN":                       1,
+		"load":                            1,
+		"load TOKEN":                      1,
+		"load TOKEN --optional GONE":      1,
+		"reuse-manifest TOKEN":            1,
+		"reuse-check manifest.json TOKEN": 3,
 	} {
 		app := newApp()
 		app.ExitErrHandler = func(_ context.Context, _ *cli.Command, _ error) {}

@@ -131,6 +131,54 @@ A later job step or unrelated shell does not inherit those assignments. The key
 and loaded values are accessible to code running as the runner's user; do not run
 untrusted jobs with production secrets.
 
+## Detect API keys reused across stores
+
+A test deployment can check that it does not hold a production key without either
+side reading the other's store. The trusted side publishes salted fingerprints;
+the other side compares its own values with them:
+
+```sh
+# On the trusted side, with access to the production store:
+envmagic -n production reuse-manifest PAYMENT_API_KEY MAIL_API_KEY > reuse-manifest.json
+
+# On the test side, with the manifest and only the test store:
+envmagic -n staging reuse-check reuse-manifest.json PAYMENT_KEY MAIL_KEY
+```
+
+Names need not agree between the stores: every selected value is compared with
+every fingerprint. Matching **local** names go to stdout, one per line; other
+messages go to stderr. No values are printed, and the manifest contains no names.
+
+| `reuse-check` exit status | Meaning |
+| --- | --- |
+| `0` | Every selected value was checked and none matches |
+| `3` | At least one value matches, even if others could not be checked |
+| `1` | Incomplete: no match found, but a value is missing, unreadable, or too short, the manifest or store cannot be used, or a flag is invalid |
+| `2` | Invalid arguments, such as no names or an invalid name; nothing was checked |
+
+Only `0` is a pass. Treat every other status as a failure in automation.
+`reuse-manifest` writes nothing if any selected value is missing, unreadable, or
+too short. Remove the manifest before you regenerate it, or write to a temporary
+file first: shell redirection empties the target even when the command fails.
+
+**Select only high-entropy, randomly generated API keys.** The salt is in the
+manifest, so anyone with the file can test guesses against it offline at high
+speed. That is hopeless for a long random key, but quickly recovers a password, a
+PIN, or a value with a guessable pattern. Values under 16 bytes are refused; this
+catches mistakes but does not measure entropy, and a long passphrase still passes.
+
+**A manifest is a snapshot.** It records its `created` time, which `reuse-check`
+prints, and it does not expire. After rotating or adding a key in the trusted
+store, publish a new manifest and replace the old copies. Until then, a check
+passes even if the new key is reused. The new manifest no longer covers the
+retired key. While that key is still valid, keep it in the trusted store under
+another name and select both, or check against the old manifest as well.
+
+Values are compared byte for byte, so stray whitespace prevents a match. The
+manifest is not signed: someone who can change it can hide a match. Deliver it
+over a channel you trust, and limit who can read it. Each manifest has a new
+random salt, so fingerprints cannot be compared between manifests.
+
 ## Troubleshooting
 
 | Symptom | Action |

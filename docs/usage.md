@@ -250,6 +250,8 @@ for full syntax.
 | `rm NAME` | Delete an entry; no key required; does not unset the shell variable |
 | `import [FILE]` | Read dotenv from file or stdin; optional `-i` or `--empty` |
 | `export [FILE]` | Decrypt namespace to plaintext dotenv, stdout by default |
+| `reuse-manifest NAME...` | Print a fingerprint manifest of high-entropy API keys; [read the limits](operations.md#detect-api-keys-reused-across-stores) |
+| `reuse-check MANIFEST NAME...` | Print the names whose values match a manifest |
 | `key` / `key --set BASE64` | Show or restore the user key; [read the recovery warning](operations.md#back-up-and-restore) |
 | `shell-init SHELL` | Print integration for `bash`, `zsh`, `fish`, or `pwsh` |
 | `help` / `--version` | Show help or version |
