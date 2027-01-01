@@ -78,7 +78,7 @@ key to fix a decryption error: it is shared across projects.
 | How do I set, load, import, or export values? | [Usage](docs/usage.md) — shell setup, commands, namespaces, scripts, and dotenv rules |
 | Which store gets used, and what changes in my shell? | [Store selection](docs/usage.md#which-store-is-used) and [the load boundary](docs/usage.md#what-load-changes) |
 | How do encryption and storage work? What can an attacker see? | [How it works](docs/how-it-works.md) — architecture, data flow, and security boundaries |
-| How do I back up, share, use CI, or fix an error? | [Operations](docs/operations.md) — recovery, Git, teams, worktrees, and troubleshooting |
+| How do I back up, share, use CI, or fix an error? | [Operations](docs/operations.md) — recovery, Git, teams, worktrees, key reuse checks, and troubleshooting |
 | How do I use it from Go? | [Go library](docs/go-library.md) — explicit paths, reads, process loading, and errors |
 | How do I report a vulnerability? | [Security policy](SECURITY.md) |
 
